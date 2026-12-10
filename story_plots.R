@@ -1,113 +1,170 @@
-# Shared data preparation and figures for the scrollytelling story and the
-# Word companion. All numbers in the narrative are computed here.
+# Shared data preparation, model, and figures for the scrollytelling story and
+# the Word companion. All numbers in the narrative are computed here.
+# Mirrors the IDS 702 final report: survey-weighted proportional-odds model of
+# happiness with an income-by-sex interaction (2024 GSS, Release 3a).
 
 library(haven)
 library(dplyr)
 library(tidyr)
 library(ggplot2)
 library(scales)
+library(survey)
 
-# Locate the CPS MORG data file (repo root or this folder)
-data_path <- if (file.exists("morg24.dta")) {
-  "morg24.dta"
-} else if (file.exists("../morg24.dta")) {
-  "../morg24.dta"
+# Locate the GSS data file (this folder or repo root)
+data_path <- if (file.exists("GSS2024.dta")) {
+  "GSS2024.dta"
+} else if (file.exists("../GSS2024.dta")) {
+  "../GSS2024.dta"
 } else {
-  stop("morg24.dta not found. Place it in the repo root or the scrollytelling folder.")
+  stop("GSS2024.dta not found. Place it in this folder or the repo root.")
 }
 
-cps_raw <- read_dta(data_path)
+gss_raw <- read_dta(data_path)
 
-# Analysis sample: employed wage and salary workers aged 25-64 with valid
-# earnings, hours, education, sex, and weights (same filters as the proposal).
-cps <- cps_raw |>
-  mutate(across(everything(), ~ if (inherits(.x, "haven_labelled")) {
-    as.numeric(zap_missing(.x))
-  } else {
-    .x
-  })) |>
-  filter(
-    age >= 25, age <= 64,
-    lfsr94 %in% c(1, 2),
-    class94 %in% 1:5,
-    earnwke > 0,
-    uhourse > 0, uhourse <= 99,
-    earnwt > 0,
-    grade92 %in% 31:46,
-    sex %in% 1:2
-  ) |>
+gss <- gss_raw |>
+  select(happy, income16, sex, age, degree, marital, wrkstat, race,
+         vstrat, vpsu, wtssnrps_as) |>
+  mutate(across(everything(), ~ as.numeric(zap_missing(.x)))) |>
   mutate(
-    education = factor(
+    happiness = factor(happy, levels = c(3, 2, 1),
+                       labels = c("Not too happy", "Pretty happy", "Very happy"),
+                       ordered = TRUE),
+    very_happy = case_when(happy == 1 ~ 1, happy %in% 2:3 ~ 0, TRUE ~ NA_real_),
+    income_group = factor(
       case_when(
-        grade92 <= 38 ~ "Less than\nhigh school",
-        grade92 == 39 ~ "High school",
-        grade92 <= 42 ~ "Some college\nor associate",
-        grade92 == 43 ~ "Bachelor's",
-        TRUE ~ "Graduate"
+        income16 %in% 1:14 ~ "Under $25k",
+        income16 %in% 15:18 ~ "$25k\u2013$49.9k",
+        income16 %in% 19:20 ~ "$50k\u2013$74.9k",
+        income16 %in% 21:22 ~ "$75k\u2013$109.9k",
+        income16 %in% 23:26 ~ "$110k+"
       ),
-      levels = c(
-        "Less than\nhigh school", "High school",
-        "Some college\nor associate", "Bachelor's", "Graduate"
-      )
+      levels = c("Under $25k", "$25k\u2013$49.9k", "$50k\u2013$74.9k",
+                 "$75k\u2013$109.9k", "$110k+")
     ),
+    inc_c = as.numeric(income_group) - 3,
     sex_group = factor(sex, levels = 1:2, labels = c("Men", "Women")),
-    w = earnwt
+    female = as.numeric(sex == 2),
+    age10 = (age - 45) / 10,
+    age10sq = age10^2,
+    degree_f = factor(degree, levels = 0:4,
+                      labels = c("Less than HS", "High school", "Associate",
+                                 "Bachelor's", "Graduate")),
+    marital_f = factor(
+      case_when(
+        marital == 1 ~ "Married",
+        marital == 2 ~ "Widowed",
+        marital %in% 3:4 ~ "Divorced/separated",
+        marital == 5 ~ "Never married"
+      ),
+      levels = c("Married", "Widowed", "Divorced/separated", "Never married")
+    ),
+    work_f = factor(
+      case_when(
+        wrkstat %in% c(1, 3) ~ "Full time",
+        wrkstat == 2 ~ "Part time",
+        wrkstat == 4 ~ "Unemployed",
+        wrkstat == 5 ~ "Retired",
+        wrkstat %in% 6:8 ~ "Other not working"
+      ),
+      levels = c("Full time", "Part time", "Unemployed", "Retired",
+                 "Other not working")
+    ),
+    race_f = factor(race, levels = 1:3, labels = c("White", "Black", "Other")),
+    w = wtssnrps_as
   )
 
-# Weighted median helper
-wmedian <- function(x, w) {
-  o <- order(x)
-  x <- x[o]
-  w <- w[o]
-  cw <- cumsum(w) / sum(w)
-  x[which(cw >= 0.5)[1]]
+# Complete-case model sample (matches the final report: n = 3,404)
+gss_cc <- gss |>
+  filter(complete.cases(happiness, income_group, sex_group, age10, degree_f,
+                        marital_f, work_f, race_f, w, vstrat, vpsu), w > 0)
+
+n_cc <- nrow(gss_cc)
+fmt_n <- function(x) format(round(x), big.mark = ",", trim = TRUE)
+pctf <- function(x) paste0(round(100 * x), "%")
+
+wmean <- function(x, w) weighted.mean(x, w, na.rm = TRUE)
+
+# Descriptive (unadjusted) weighted shares ------------------------------------
+mood_tbl <- gss |>
+  filter(!is.na(happiness), !is.na(w), w > 0) |>
+  group_by(happiness) |>
+  summarise(wt = sum(w), .groups = "drop") |>
+  mutate(share = wt / sum(wt))
+
+share_pretty <- mood_tbl$share[mood_tbl$happiness == "Pretty happy"]
+
+raw_inc <- gss_cc |>
+  group_by(income_group) |>
+  summarise(share = wmean(very_happy, w), n = n(), .groups = "drop")
+
+raw_low <- raw_inc$share[raw_inc$income_group == "Under $25k"]
+raw_high <- raw_inc$share[raw_inc$income_group == "$110k+"]
+
+married_inc <- gss_cc |>
+  group_by(income_group) |>
+  summarise(share = wmean(marital_f == "Married", w), .groups = "drop")
+
+mar_low <- married_inc$share[married_inc$income_group == "Under $25k"]
+mar_high <- married_inc$share[married_inc$income_group == "$110k+"]
+
+# Survey-weighted proportional-odds model (as in the final report) ------------
+options(survey.lonely.psu = "adjust")
+des <- svydesign(ids = ~vpsu, strata = ~vstrat, weights = ~w,
+                 data = gss_cc, nest = TRUE)
+
+fit <- svyolr(
+  happiness ~ inc_c * female + age10 + age10sq + degree_f + marital_f +
+    work_f + race_f,
+  design = des, method = "logistic"
+)
+
+or_income <- exp(coef(fit)["inc_c"])
+or_interact <- exp(coef(fit)["inc_c:female"])
+
+# G-computation: adjusted share "very happy", averaging predictions over the
+# observed covariate distribution with survey weights.
+p_very <- function(data) {
+  mm <- model.matrix(
+    ~ inc_c * female + age10 + age10sq + degree_f + marital_f + work_f + race_f,
+    data = data
+  )[, -1, drop = FALSE]
+  eta <- as.vector(mm %*% coef(fit)[colnames(mm)])
+  1 - plogis(fit$zeta["Pretty happy|Very happy"] - eta)
 }
 
-fmt_n <- function(x) format(round(x), big.mark = ",", trim = TRUE)
+adj_inc_sex <- expand.grid(
+  income_group = levels(gss_cc$income_group),
+  sex_group = c("Men", "Women"), stringsAsFactors = FALSE
+) |>
+  rowwise() |>
+  mutate(share = {
+    d <- gss_cc
+    d$inc_c <- match(income_group, levels(gss_cc$income_group)) - 3
+    d$female <- as.numeric(sex_group == "Women")
+    wmean(p_very(d), gss_cc$w)
+  }) |>
+  ungroup() |>
+  mutate(income_group = factor(income_group, levels = levels(gss_cc$income_group)))
 
-# Headline numbers -----------------------------------------------------------
-n_workers <- nrow(cps)
-med_all <- wmedian(cps$earnwke, cps$w)
+adj_low_m <- adj_inc_sex$share[adj_inc_sex$income_group == "Under $25k" &
+                                 adj_inc_sex$sex_group == "Men"]
+adj_high_m <- adj_inc_sex$share[adj_inc_sex$income_group == "$110k+" &
+                                  adj_inc_sex$sex_group == "Men"]
 
-by_educ <- cps |>
-  group_by(education) |>
-  summarise(median_pay = wmedian(earnwke, w), n = n(), .groups = "drop")
+adj_marital <- tibble(marital_f = levels(gss_cc$marital_f)) |>
+  rowwise() |>
+  mutate(share = {
+    d <- gss_cc
+    d$marital_f <- factor(marital_f, levels = levels(gss_cc$marital_f))
+    wmean(p_very(d), gss_cc$w)
+  }) |>
+  ungroup() |>
+  mutate(marital_f = factor(marital_f, levels = rev(levels(gss_cc$marital_f))))
 
-med_hs <- by_educ$median_pay[by_educ$education == "High school"]
-med_ba <- by_educ$median_pay[by_educ$education == "Bachelor's"]
-med_grad <- by_educ$median_pay[by_educ$education == "Graduate"]
-prem_ba_pct <- round(100 * (med_ba - med_hs) / med_hs)
+adj_married <- adj_marital$share[adj_marital$marital_f == "Married"]
+adj_never <- adj_marital$share[adj_marital$marital_f == "Never married"]
 
-by_educ_sex <- cps |>
-  group_by(education, sex_group) |>
-  summarise(
-    median_pay = wmedian(earnwke, w),
-    median_hours = wmedian(uhourse, w),
-    n = n(),
-    .groups = "drop"
-  )
-
-gap_tbl <- by_educ_sex |>
-  select(education, sex_group, median_pay) |>
-  pivot_wider(names_from = sex_group, values_from = median_pay) |>
-  mutate(gap_pct = 100 * (Men - Women) / Men)
-
-gap_min <- round(min(gap_tbl$gap_pct))
-gap_max <- round(max(gap_tbl$gap_pct))
-gap_grad <- round(gap_tbl$gap_pct[gap_tbl$education == "Graduate"])
-gap_hs <- round(gap_tbl$gap_pct[gap_tbl$education == "High school"])
-women_ba <- by_educ_sex$median_pay[
-  by_educ_sex$education == "Bachelor's" & by_educ_sex$sex_group == "Women"
-]
-men_ba <- by_educ_sex$median_pay[
-  by_educ_sex$education == "Bachelor's" & by_educ_sex$sex_group == "Men"
-]
-men_somecol <- by_educ_sex$median_pay[
-  by_educ_sex$education == "Some college\nor associate" &
-    by_educ_sex$sex_group == "Men"
-]
-
-# Shared styling --------------------------------------------------------------
+# Shared styling ---------------------------------------------------------------
 col_men <- "#0072B2"
 col_women <- "#D55E00"
 col_accent <- "#267A70"
@@ -121,74 +178,73 @@ theme_story <- theme_minimal(base_size = 15) +
     legend.position = "top"
   )
 
-cap_src <- "Source: Current Population Survey, Merged Outgoing Rotation Groups, 2024 (NBER extract). Survey-weighted."
+cap_src <- "Source: General Social Survey 2024 (NORC), Release 3a. Survey-weighted."
+cap_adj <- "Adjusted for age, race, education, marital status, and employment (survey-weighted ordinal model)."
 
-# Figure 1: distribution of weekly earnings -----------------------------------
-p_dist <- ggplot(cps, aes(earnwke, weight = w)) +
-  geom_histogram(binwidth = 100, boundary = 0, fill = col_accent, color = "white", linewidth = 0.2) +
-  geom_vline(xintercept = med_all, linetype = "dashed", color = "grey20") +
-  annotate("text",
-    x = med_all + 60, y = Inf, vjust = 2, hjust = 0,
-    label = paste0("Median: ", dollar(med_all)), size = 4.5, color = "grey20"
-  ) +
-  scale_x_continuous(labels = dollar, limits = c(0, 3100)) +
-  scale_y_continuous(labels = NULL) +
-  labs(
-    title = "What a week of work pays in America",
-    subtitle = "Usual weekly earnings (USD), workers aged 25\u201364, 2024",
-    x = "Usual weekly earnings (USD)", y = NULL, caption = cap_src
-  ) +
-  theme_story
-
-# Figure 2: median weekly earnings by education -------------------------------
-p_educ <- ggplot(by_educ, aes(education, median_pay)) +
+# Figure 1: overall happiness distribution -------------------------------------
+p_mood <- ggplot(mood_tbl, aes(happiness, share)) +
   geom_col(fill = col_accent, width = 0.65) +
-  geom_text(aes(label = dollar(median_pay)), vjust = -0.5, size = 4.2, color = "grey20") +
-  scale_y_continuous(labels = dollar, expand = expansion(mult = c(0, 0.12))) +
+  geom_text(aes(label = pctf(share)), vjust = -0.5, size = 4.5, color = "grey20") +
+  scale_y_continuous(labels = percent, expand = expansion(mult = c(0, 0.12))) +
   labs(
-    title = "Each credential raises the median paycheck",
-    subtitle = "Median usual weekly earnings (USD) by education, 2024",
-    x = NULL, y = "Median weekly earnings (USD)", caption = cap_src
+    title = "How happy is America?",
+    subtitle = "Self-reported happiness among U.S. adults, 2024",
+    x = NULL, y = "Share of adults", caption = cap_src
   ) +
   theme_story
 
-# Figure 3: dumbbell, education by sex ----------------------------------------
-p_dumbbell <- ggplot(by_educ_sex, aes(median_pay, education)) +
-  geom_line(aes(group = education), color = "grey70", linewidth = 1.2) +
-  geom_point(aes(color = sex_group), size = 4.5) +
+# Figure 2: unadjusted share very happy by income -------------------------------
+p_raw <- ggplot(raw_inc, aes(income_group, share, group = 1)) +
+  geom_line(color = col_accent, linewidth = 1.2) +
+  geom_point(color = col_accent, size = 4) +
+  geom_text(aes(label = pctf(share)), vjust = -1.1, size = 4.3, color = "grey20") +
+  scale_y_continuous(labels = percent, limits = c(0, 0.45)) +
+  labs(
+    title = "At first glance, money seems to buy happiness",
+    subtitle = "Share who say they are \u201cvery happy\u201d, by annual family income, 2024",
+    x = "Annual family income", y = "Share \u201cvery happy\u201d", caption = cap_src
+  ) +
+  theme_story
+
+# Figure 3: marriage rate by income ---------------------------------------------
+p_married <- ggplot(married_inc, aes(income_group, share, group = 1)) +
+  geom_line(color = "grey40", linewidth = 1.2) +
+  geom_point(color = "grey25", size = 4) +
+  geom_text(aes(label = pctf(share)), vjust = -1.1, size = 4.3, color = "grey20") +
+  scale_y_continuous(labels = percent, limits = c(0, 0.85)) +
+  labs(
+    title = "But higher-income households look different",
+    subtitle = "Share who are married, by annual family income, 2024",
+    x = "Annual family income", y = "Share married", caption = cap_src
+  ) +
+  theme_story
+
+# Figure 4: adjusted share very happy by income and sex ---------------------------
+p_adj <- ggplot(adj_inc_sex, aes(income_group, share, color = sex_group,
+                                 group = sex_group)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 4) +
   scale_color_manual(values = c(Men = col_men, Women = col_women), name = NULL) +
-  scale_x_continuous(labels = dollar) +
+  scale_y_continuous(labels = percent, limits = c(0, 0.45)) +
   labs(
-    title = "The same diploma, a different paycheck",
-    subtitle = "Median usual weekly earnings (USD) by education and recorded sex, 2024",
-    x = "Median weekly earnings (USD)", y = NULL, caption = cap_src
+    title = "Hold everything else fixed, and the climb disappears",
+    subtitle = "Estimated share \u201cvery happy\u201d by income and recorded sex, 2024",
+    x = "Annual family income", y = "Estimated share \u201cvery happy\u201d",
+    caption = cap_adj
   ) +
   theme_story
 
-# Figure 4: percent gap by education ------------------------------------------
-p_gap <- ggplot(gap_tbl, aes(education, gap_pct)) +
-  geom_col(fill = col_women, width = 0.65) +
-  geom_text(aes(label = paste0(round(gap_pct), "%")), vjust = -0.5, size = 4.2, color = "grey20") +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+# Figure 5: adjusted share very happy by marital status ---------------------------
+p_marital <- ggplot(adj_marital, aes(share, marital_f)) +
+  geom_segment(aes(x = 0, xend = share, yend = marital_f),
+               color = "grey75", linewidth = 1) +
+  geom_point(color = col_accent, size = 5) +
+  geom_text(aes(label = pctf(share)), hjust = -0.7, size = 4.5, color = "grey20") +
+  scale_x_continuous(labels = percent, limits = c(0, 0.45)) +
   labs(
-    title = "The gap persists at every rung of the ladder",
-    subtitle = "How much lower the median weekly paycheck is for women than men (%), 2024",
-    x = NULL, y = "Gap in median weekly earnings (%)", caption = cap_src
-  ) +
-  theme_story
-
-# Figure 5: weekly hours by education and sex ---------------------------------
-p_hours <- ggplot(by_educ_sex, aes(education, median_hours, fill = sex_group)) +
-  geom_col(position = position_dodge(width = 0.7), width = 0.65) +
-  geom_text(aes(label = median_hours),
-    position = position_dodge(width = 0.7),
-    vjust = -0.5, size = 4, color = "grey20"
-  ) +
-  scale_fill_manual(values = c(Men = col_men, Women = col_women), name = NULL) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
-  labs(
-    title = "Hours differ \u2014 but not by nearly enough",
-    subtitle = "Median usual weekly work hours by education and recorded sex, 2024",
-    x = NULL, y = "Median weekly hours", caption = cap_src
+    title = "The real divide runs through marriage",
+    subtitle = "Estimated share \u201cvery happy\u201d by marital status, 2024",
+    x = "Estimated share \u201cvery happy\u201d", y = NULL,
+    caption = "Adjusted for income, sex, age, race, education, and employment (survey-weighted ordinal model)."
   ) +
   theme_story

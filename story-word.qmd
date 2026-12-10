@@ -1,6 +1,6 @@
 ---
-title: "The Diploma Dividend"
-subtitle: "What 2024 paychecks reveal about education, sex, and pay in America"
+title: "Does Money Buy Happiness?"
+subtitle: "What 3,404 Americans told the 2024 General Social Survey"
 author: "Tsaone Tapologo"
 format:
   docx:
@@ -17,70 +17,68 @@ editor: visual
 source("story_plots.R")
 ```
 
-*This document is a static companion to the interactive scrollytelling story submitted to the CAUSE Data Scrollytelling contest. The interactive version is the contest submission; this version presents the same narrative and figures in a linear format.*
+*This document is a static companion to the interactive scrollytelling story I submitted to the CAUSE Data Scrollytelling contest. The interactive version is the contest submission; this version presents the same narrative and figures in a linear format.*
 
-Every year, as part of the Current Population Survey, the U.S. Census Bureau asks a rotating sample of workers a simple question: *how much do you usually earn in a week?*
+Since 1972, the General Social Survey has asked Americans the same disarmingly simple question: *"Taken all together, how would you say things are these days — would you say that you are very happy, pretty happy, or not too happy?"*
 
-In 2024, **`r fmt_n(n_workers)`** employed wage and salary workers aged 25–64 answered it. Their answers, weighted to represent the national workforce, tell a story about what education buys — and about who collects the dividend.
+In 2024, **`r fmt_n(n_cc)`** adults answered it along with questions about their income, family, and work. Their answers, weighted to represent the U.S. adult population, let us ask one of the oldest questions in social science: **does money buy happiness?**
 
-## A week's pay in America
+## The national mood
 
-Most paychecks cluster below \$1,500, with a long tail stretching to the right — and half of all workers take home less than **`r dollar(med_all)`** a week. The spike at the far right is not a crowd of identical earners: to protect privacy, the survey caps reported earnings at about \$2,885, so everyone above that line is stacked at the cap.
+Most Americans — about **`r pctf(share_pretty)`** — describe themselves as "pretty happy." The interesting story lives at the top of the scale: who gets to be *very* happy?
 
 ```{r}
 #| fig-width: 6.5
 #| fig-height: 4.5
-p_dist
+p_mood
 ```
 
-## The ladder of credentials
+## At first glance, money wins
 
-Sort those same workers by the highest level of education they completed, and the ladder is unmistakable: each credential comes with a higher median paycheck. A worker with a bachelor's degree sits at a median of **`r dollar(med_ba)`** a week — about **`r prem_ba_pct`% more** than the **`r dollar(med_hs)`** median for a worker whose education stopped at a high school diploma. Graduate degrees push the median higher still, to **`r dollar(med_grad)`**. That is the diploma dividend.
+Line adults up by family income, and the answer looks obvious. In the lowest income group, **`r pctf(raw_low)`** say they are very happy. In households earning \$110,000 or more, it's **`r pctf(raw_high)`** — a ten-point climb, step by step, straight up the income ladder.
 
 ```{r}
 #| fig-width: 6.5
 #| fig-height: 4.5
-p_educ
+p_raw
 ```
 
-## The same diploma, a different paycheck
+## But higher-income households look different
 
-Split each rung of the ladder in two — workers recorded as men and as women — and the simple story cracks. At **every** education level, the median weekly paycheck for women sits below the one for men. The median woman with a four-year degree earns **`r dollar(women_ba)`** a week, while the median man with the same degree earns **`r dollar(men_ba)`**. In fact, she earns about the same as — or less than — the median man who attended some college but never finished a four-year degree (**`r dollar(men_somecol)`**).
+Higher-income households differ in another way that has little to do with the paycheck itself: **`r pctf(mar_high)`** of adults in the top income group are married, against just **`r pctf(mar_low)`** at the bottom. Decades of research link marriage — and the companionship it proxies — to happiness. So is it the money, or who's at home?
 
 ```{r}
 #| fig-width: 6.5
 #| fig-height: 4.5
-p_dumbbell
+p_married
 ```
 
-## The gap at every rung
+## Hold everything else fixed, and the climb disappears
 
-Expressed as a share of men's median pay, the gap runs from **`r gap_min`%** to **`r gap_max`%** across education groups — and it does not fade as credentials pile up. Among graduate-degree holders, the median weekly paycheck for women is about **`r gap_grad`%** lower than for men, a wider gap than the **`r gap_hs`%** among high school graduates.
+To separate the two, I use a survey-weighted proportional-odds model of all three happiness categories — the same analysis as my IDS 702 team project — which statistically holds age, race, education, employment, and marital status fixed. After adjustment, the ten-point climb almost vanishes: among men, the estimated share who are very happy moves from **`r pctf(adj_low_m)`** in the lowest income group to just **`r pctf(adj_high_m)`** in the highest. The pattern for women is essentially the same (interaction odds ratio `r round(or_interact, 2)`).
 
 ```{r}
 #| fig-width: 6.5
 #| fig-height: 4.5
-p_gap
+p_adj
 ```
 
-## Is it hours?
+## The real divide runs through marriage
 
-Weekly earnings bundle together *pay rates* and *hours worked*. Hours do differ between men and women — typically by a few hours a week, concentrated at lower education levels — but a gap of a few hours in a roughly 40-hour week cannot, by itself, account for pay gaps of `r gap_min`–`r gap_max`%.
+Holding income and everything else fixed, an estimated **`r pctf(adj_married)`** of married adults report being very happy — versus **`r pctf(adj_never)`** of adults who never married. That gap of `r round(100*adj_married) - round(100*adj_never)` percentage points is several times larger than the two-point climb the entire income ladder buys.
 
 ```{r}
 #| fig-width: 6.5
 #| fig-height: 4.5
-p_hours
+p_marital
 ```
 
 ## What this story can — and cannot — say
 
-These are **descriptive, survey-weighted medians** from one year of data. They show that education is strongly associated with higher weekly pay, and that a sex gap in median weekly pay persists within every education group, even though typical weekly hours differ only modestly.
+These findings are **associations from a single cross-section** of the U.S. adult population. They cannot prove that money fails to cause happiness, or that marriage creates it: happier people may be more likely to marry in the first place, and unmeasured factors — health, personality, social ties — shape both income and well-being. Family income is reported in broad brackets, is not adjusted for household size, and about one in ten respondents declined to report it. Happiness itself is a single self-reported question.
 
-They do **not** prove that education *causes* higher pay — people who complete more schooling differ in many other ways — and they do not, by themselves, establish discrimination. Weekly earnings mix pay rates with hours worked; occupation, industry, experience, and career interruptions all contribute to the patterns above. The survey also records binary sex, not gender identity, and caps the highest earnings for privacy.
-
-What the numbers *do* make clear is this: the diploma dividend is real, and in 2024 it was still being paid unevenly.
+What the data *do* say is pointed enough: in 2024, once you account for who people are and who they live with, moving up the income ladder predicted almost no additional happiness — while marital status predicted a great deal.
 
 ## About the data
 
-The data are the 2024 Merged Outgoing Rotation Group (MORG) extract of the Current Population Survey, assembled by the National Bureau of Economic Research from interviews collected by the U.S. Census Bureau for the Bureau of Labor Statistics (<https://www.nber.org/research/data/current-population-survey-cps-merged-outgoing-rotation-group-earnings-data>). The analysis sample contains `r fmt_n(n_workers)` employed, non-self-employed wage and salary workers aged 25–64 with valid earnings, hours, education, and weights. All statistics use the survey's earnings weights. This story accompanies a course project for IDS 702 (Modeling and Representation of Data) at Duke University; code is available in the project's GitHub repository: <https://github.com/Mark7569/IDS-702_Project>.
+The data are the 2024 General Social Survey cross-section, Release 3a, collected by NORC at the University of Chicago (<https://gss.norc.org/get-the-data.html>). The analysis uses `r fmt_n(n_cc)` adults with complete responses on happiness, family income, and demographic characteristics, weighted with the survey's combined-sample weights and analyzed with its complex design (strata and sampling units). This story accompanies my IDS 702 (Modeling and Representation of Data) team project at Duke University: <https://github.com/Mark7569/IDS-702_Project>.
