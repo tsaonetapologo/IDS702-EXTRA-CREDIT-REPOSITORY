@@ -53,3 +53,11 @@ rsconnect/
 src/*.o
 src/*.so
 src/*.dll
+
+# Data (publicly available from NBER; too large for git)
+*.dta
+
+# Quarto
+/.quarto/
+index_files/
+story-word.docx

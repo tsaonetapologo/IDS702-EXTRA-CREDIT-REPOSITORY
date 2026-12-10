@@ -1,0 +1,86 @@
+---
+title: "The Diploma Dividend"
+subtitle: "What 2024 paychecks reveal about education, sex, and pay in America"
+author: "Tsaone Tapologo"
+format:
+  docx:
+    toc: false
+execute:
+  echo: false
+  message: false
+  warning: false
+editor: visual
+---
+
+```{r}
+#| include: false
+source("story_plots.R")
+```
+
+*This document is a static companion to the interactive scrollytelling story submitted to the CAUSE Data Scrollytelling contest. The interactive version is the contest submission; this version presents the same narrative and figures in a linear format.*
+
+Every year, as part of the Current Population Survey, the U.S. Census Bureau asks a rotating sample of workers a simple question: *how much do you usually earn in a week?*
+
+In 2024, **`r fmt_n(n_workers)`** employed wage and salary workers aged 25–64 answered it. Their answers, weighted to represent the national workforce, tell a story about what education buys — and about who collects the dividend.
+
+## A week's pay in America
+
+Most paychecks cluster below \$1,500, with a long tail stretching to the right — and half of all workers take home less than **`r dollar(med_all)`** a week. The spike at the far right is not a crowd of identical earners: to protect privacy, the survey caps reported earnings at about \$2,885, so everyone above that line is stacked at the cap.
+
+```{r}
+#| fig-width: 6.5
+#| fig-height: 4.5
+p_dist
+```
+
+## The ladder of credentials
+
+Sort those same workers by the highest level of education they completed, and the ladder is unmistakable: each credential comes with a higher median paycheck. A worker with a bachelor's degree sits at a median of **`r dollar(med_ba)`** a week — about **`r prem_ba_pct`% more** than the **`r dollar(med_hs)`** median for a worker whose education stopped at a high school diploma. Graduate degrees push the median higher still, to **`r dollar(med_grad)`**. That is the diploma dividend.
+
+```{r}
+#| fig-width: 6.5
+#| fig-height: 4.5
+p_educ
+```
+
+## The same diploma, a different paycheck
+
+Split each rung of the ladder in two — workers recorded as men and as women — and the simple story cracks. At **every** education level, the median weekly paycheck for women sits below the one for men. The median woman with a four-year degree earns **`r dollar(women_ba)`** a week, while the median man with the same degree earns **`r dollar(men_ba)`**. In fact, she earns about the same as — or less than — the median man who attended some college but never finished a four-year degree (**`r dollar(men_somecol)`**).
+
+```{r}
+#| fig-width: 6.5
+#| fig-height: 4.5
+p_dumbbell
+```
+
+## The gap at every rung
+
+Expressed as a share of men's median pay, the gap runs from **`r gap_min`%** to **`r gap_max`%** across education groups — and it does not fade as credentials pile up. Among graduate-degree holders, the median weekly paycheck for women is about **`r gap_grad`%** lower than for men, a wider gap than the **`r gap_hs`%** among high school graduates.
+
+```{r}
+#| fig-width: 6.5
+#| fig-height: 4.5
+p_gap
+```
+
+## Is it hours?
+
+Weekly earnings bundle together *pay rates* and *hours worked*. Hours do differ between men and women — typically by a few hours a week, concentrated at lower education levels — but a gap of a few hours in a roughly 40-hour week cannot, by itself, account for pay gaps of `r gap_min`–`r gap_max`%.
+
+```{r}
+#| fig-width: 6.5
+#| fig-height: 4.5
+p_hours
+```
+
+## What this story can — and cannot — say
+
+These are **descriptive, survey-weighted medians** from one year of data. They show that education is strongly associated with higher weekly pay, and that a sex gap in median weekly pay persists within every education group, even though typical weekly hours differ only modestly.
+
+They do **not** prove that education *causes* higher pay — people who complete more schooling differ in many other ways — and they do not, by themselves, establish discrimination. Weekly earnings mix pay rates with hours worked; occupation, industry, experience, and career interruptions all contribute to the patterns above. The survey also records binary sex, not gender identity, and caps the highest earnings for privacy.
+
+What the numbers *do* make clear is this: the diploma dividend is real, and in 2024 it was still being paid unevenly.
+
+## About the data
+
+The data are the 2024 Merged Outgoing Rotation Group (MORG) extract of the Current Population Survey, assembled by the National Bureau of Economic Research from interviews collected by the U.S. Census Bureau for the Bureau of Labor Statistics (<https://www.nber.org/research/data/current-population-survey-cps-merged-outgoing-rotation-group-earnings-data>). The analysis sample contains `r fmt_n(n_workers)` employed, non-self-employed wage and salary workers aged 25–64 with valid earnings, hours, education, and weights. All statistics use the survey's earnings weights. This story accompanies a course project for IDS 702 (Modeling and Representation of Data) at Duke University; code is available in the project's GitHub repository: <https://github.com/Mark7569/IDS-702_Project>.
